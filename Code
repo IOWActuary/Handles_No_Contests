@@ -1,0 +1,70 @@
+import requests
+import time
+
+# === Configuration ===
+search_term = "cowboys"
+channel_url = "https://api.splashsports.com/commissioner-service/api/channels"
+contest_url = "https://api.splashsports.com/contest-service/api/contests/entered"
+headers = {
+    "Authorization": f"Bearer {'<PASTE_YOUR_BEARER_TOKEN_HERE>'}",
+    "x-app-platform": "web",
+    "x-app-version": "1.183.0",
+    "Accept": "application/json",
+    "User-Agent": "Mozilla/5.0",
+    "Referer": "https://app.splashsports.com/",
+    "Origin": "https://app.splashsports.com",
+}
+
+# === Step 1: Fetch all unique handles ===
+page = 1
+handles = set()
+
+while True:
+    print(f"Fetching page {page} of handles...")
+    params = {"page": page, "q": search_term}
+    response = requests.get(channel_url, headers=headers, params=params)
+
+    if response.status_code != 200:
+        print(f"Failed to fetch page {page}: {response.status_code}")
+        break
+
+    data = response.json()
+    page_data = data.get("data", [])
+    if not page_data:
+        print("No more items.")
+        break
+
+    for ch in page_data:
+        handles.add(ch["handle"])
+
+    page += 1
+    if page > data.get("totalPages", 1):
+        break
+
+# === Step 2: Fetch contests for each handle ===
+handle_contests = {}
+
+for handle in sorted(handles):
+    print(f"\nFetching contests for: {handle}")
+    response = requests.get(f"{contest_url}?userHandle={handle}", headers=headers)
+
+    if response.status_code != 200:
+        print(f"  Error: {response.status_code}")
+        continue
+
+    contests_data = response.json().get("data", [])
+    contests = [c.get("name", "Unnamed Contest") for c in contests_data]
+    handle_contests[handle] = contests
+
+    time.sleep(0.5)  # Respectful delay between requests
+
+# === Step 3: Output Results ===
+print("\n==== All Contest Entries by Handle ====\n")
+for handle, contests in handle_contests.items():
+    print(f"{handle}:")
+    if contests:
+        for c in contests:
+            print(f"  - {c}")
+    else:
+        print("  (No contests found)")
+
